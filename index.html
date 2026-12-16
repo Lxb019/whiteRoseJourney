@@ -156,7 +156,10 @@ button{touch-action:manipulation}
 
 /* V77: local-only cinematic finale, rendered in the same pixel world. */
 .finale-world{position:fixed;top:0;left:0;right:0;margin:auto;width:var(--frame-w);height:var(--view-h);overflow:hidden;z-index:4;pointer-events:none;background:#0b151c;}
-.finale-world canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none;display:block;}
+.finale-world canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none;display:block;z-index:0;}
+/* Keep closing cards above the canvas even on mobile compositing layers. */
+.finale-world .finale-blessing,.finale-world .finale-signoff,.finale-world .finale-end-title{z-index:1;}
+body.finale-active .intro-overlay{display:none!important;}
 body.finale-active .scene{visibility:hidden}body.finale-active .keepsakes{visibility:hidden}body.finale-active .music-toggle{z-index:7}
 
 /* V83: mobile story typography for the revised 2027 story. */
@@ -1072,8 +1075,8 @@ function startFinale(){
    const endTitle=document.createElement('div');endTitle.className='finale-end-title';endTitle.textContent='END';endTitle.setAttribute('aria-hidden','true');
    world.append(blessing,ending,endTitle);
    function endLogo(t){
-     const fade=ease(FADE_START,FADE_END,t),r=ease(FADE_END,27.2,t),w=ease(27.0,28.4,t),out=1-ease(BLESS_OUT,BLESS_END,t);
-     const p=ease(DATE_IN,37.0,t),q=ease(36.4,37.6,t),d=1-ease(DATE_OUT,BLACK_END,t),e=ease(END_IN,END,t);
+     const fade=ease(FADE_START,FADE_END,t),r=reduced?1:ease(FADE_END,27.2,t),w=reduced?1:ease(27.0,28.4,t),out=reduced?Number(t<BLESS_OUT):1-ease(BLESS_OUT,BLESS_END,t);
+     const p=reduced?Number(t>=DATE_IN):ease(DATE_IN,37.0,t),q=reduced?Number(t>=DATE_IN):ease(36.4,37.6,t),d=reduced?Number(t<DATE_OUT):1-ease(DATE_OUT,BLACK_END,t),e=reduced?Number(t>=END_IN):ease(END_IN,END,t);
      logo.style.transition='none';logo.style.opacity=String(.25*(1-fade));
      blessing.style.opacity=String(out);rose.style.opacity=String(r);wish.style.opacity=String(w);
      blessing.setAttribute('aria-hidden',out>0&&w>0?'false':'true');
@@ -1083,6 +1086,14 @@ function startFinale(){
      endTitle.style.opacity=String(e);endTitle.setAttribute('aria-hidden',e>0?'false':'true');
    }
  function scene(t){
+  // Once the fade is complete, the closing cards no longer depend on canvas rendering.
+  if(t>=FADE_END){
+    canvas.style.visibility='hidden';
+    const black=reduced?Number(t>=DATE_OUT):ease(DATE_OUT,BLACK_END,t);
+    const bg=`rgb(${Math.round(3*(1-black))},${Math.round(6*(1-black))},${Math.round(10*(1-black))})`;
+    world.style.background=bg;document.body.style.background=bg;endLogo(t);return;
+  }
+  canvas.style.visibility='visible';
   ctx.setTransform(S,0,0,S,0,0);ctx.imageSmoothingEnabled=false;ctx.globalAlpha=1;ctx.clearRect(0,0,W,H);
   // Keep the tree's tip visible even on a short Safari viewport. Follow the launched star continuously.
   const rise=skyExtra*ease(6.0,8.0,t)+(SKY_RISE-skyExtra)*ease(9.3,11.65,t);
@@ -1176,16 +1187,17 @@ function startFinale(){
    if(t>=FADE_START){const fade=ease(FADE_START,FADE_END,t),black=ease(DATE_OUT,BLACK_END,t);px(0,0,W,H,'#03060a',fade);if(black>0)px(0,0,W,H,'#000000',black);const bg=`rgb(${Math.round(3*(1-black))},${Math.round(6*(1-black))},${Math.round(10*(1-black))})`;world.style.background=bg;document.body.style.background=bg;endLogo(t);}
   ctx.globalAlpha=1;
  }
- function frame(now){raf=0;if(document.hidden){last=0;return;}if(last)elapsed+=Math.min((now-last)/1000,.10);last=now;let t=reduced?END:Math.min(elapsed,END);scene(t);
+ function frame(now){raf=0;if(document.hidden){last=0;return;}if(last)elapsed+=Math.min((now-last)/1000,.10);last=now;let t=Math.min(elapsed,END);scene(t);
   let name=t<2.85?'collect':t<6.55?'return':t<8.42?'throw':t<9.3?'glow':t<11.65?'launch':t<FADE_START?'fireworks':t<FADE_END?'fade':t<DATE_IN?'blessing':t<DATE_OUT?'signoff':t<END_IN?'blackout':t<END?'endtitle':'complete';world.dataset.stage=name;
-  if(name!==stageName){stageName=name;const labels={collect:'少女走來收取給ice的信',return:'少女拿著信走向聖誕樹',throw:'少女將信拋向樹頂星星',glow:'星星發出光芒',launch:'星星飛上夜空，視角抬起',fireworks:'星光化為煙火綻放',fade:'冬夜旅程緩緩落幕',blessing:'願妳的心願 在屬於自己的季節裡 靜靜盛開。',signoff:'2026.12.16',blackout:'旅程落幕',endtitle:'END',complete:'冬夜旅程完成，END'};$('status').textContent=labels[name];}
-  if(t<END&&!reduced)raf=requestAnimationFrame(frame);else{world.dataset.stage='complete';$('status').textContent='冬夜旅程完成，END';}
+  if(name!==stageName){stageName=name;const labels={collect:'少女走來收取給ice的信',return:'少女拿著信走向聖誕樹',throw:'少女將信拋向樹頂星星',glow:'星星發出光芒',launch:'星星飛上夜空，視角抬起',fireworks:'星光化為煙火綻放',fade:'冬夜旅程緩緩落幕',blessing:'願今夜種下的心願 在屬於它的季節裡 靜靜盛開',signoff:'2026.12.16',blackout:'旅程落幕',endtitle:'END',complete:'冬夜旅程完成，END'};$('status').textContent=labels[name];}
+  if(t<END)raf=requestAnimationFrame(frame);else{world.dataset.stage='complete';$('status').textContent='冬夜旅程完成，END';}
  }
  function visibility(){if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;last=0;}else if(!raf&&elapsed<END){last=0;raf=requestAnimationFrame(frame);}}
  document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',()=>{if(raf)cancelAnimationFrame(raf);});
  // Render once on resize after finishing so the final sky always fits the phone.
  window.addEventListener('resize',()=>{if(world.dataset.stage==='complete')scene(END)});
- scene(0);raf=requestAnimationFrame(frame);
+ if(reduced)elapsed=FADE_END;
+ scene(elapsed);raf=requestAnimationFrame(frame);
 }
 
 </script></body></html>
